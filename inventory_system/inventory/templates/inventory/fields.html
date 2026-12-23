@@ -1,0 +1,9 @@
+<div class="row g-3">
+  {% for field in form %}
+  <div class="{% if field.name == 'name' or field.name == 'description' %}col-12{% else %}col-md-4{% endif %}">
+    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    <div class="invalid-feedback">{{ field.errors.0|default:"Enter a valid value." }}</div>
+  </div>
+  {% endfor %}
+</div>

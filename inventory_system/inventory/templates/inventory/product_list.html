@@ -1,0 +1,144 @@
+{% extends "inventory/base.html" %}
+{% block content %}
+<h1 class="h3 mb-3">Product inventory</h1>
+
+<div class="row g-2 mb-3">
+  <div class="col-4"><button class="card card-body w-100 h-100 stat active" data-status="">All products <span class="h3 mb-0">{{ total }}</span></button></div>
+  <div class="col-4"><button class="card card-body w-100 h-100 stat border-warning" data-status="Low Stock">Low stock <span class="h3 mb-0" id="lowCount">{{ low }}</span></button></div>
+  <div class="col-4"><button class="card card-body w-100 h-100 stat border-danger" data-status="Out of Stock">Out of stock <span class="h3 mb-0" id="outCount">{{ out }}</span></button></div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-body">
+    <div class="row g-2">
+      <div class="col-md-3"><select id="category" class="form-select" aria-label="Category"><option value="">All categories</option>{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+      <div class="col-md"><input id="search" class="form-control" type="search" value="{{ q }}" placeholder="Type a product name" aria-label="Product name"></div>
+      <div class="col-md-auto d-grid"><button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addModal">+ Add New Product</button></div>
+    </div>
+    <div class="small text-body-secondary mt-2" id="resultCount" aria-live="polite"></div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 text-nowrap">
+      <thead class="table-light"><tr>
+        <th><button class="sort">Product ID</button></th><th><button class="sort">Product Name</button></th><th><button class="sort">Category</button></th><th><button class="sort">Quantity in Stock</button></th><th><button class="sort">Unit Price</button></th><th><button class="sort">Status</button></th><th>Actions</th>
+      </tr></thead>
+      <tbody id="rows">
+        {% for p in products %}
+        <tr data-name="{{ p.name }}" data-category="{{ p.category }}" data-status="{{ p.status.0 }}">
+          <td data-v="{{ p.id }}">P{{ p.id|stringformat:"03d" }}</td><td data-v="{{ p.name }}">{{ p.name }}</td><td data-v="{{ p.category }}">{{ p.category }}</td>
+          <td data-v="{{ p.quantity }}" class="qty">
+            <button class="btn btn-sm btn-outline-secondary step" data-url="{% url 'change_stock' p.pk %}" data-delta="-1" aria-label="Remove one {{ p.name }}">−</button>
+            <span class="d-inline-block text-center num">{{ p.quantity }}</span>
+            <button class="btn btn-sm btn-outline-secondary step" data-url="{% url 'change_stock' p.pk %}" data-delta="1" aria-label="Add one {{ p.name }}">+</button>
+          </td>
+          <td data-v="{{ p.unit_price }}">{{ p.unit_price }}</td>
+          <td data-v="{{ p.status.0 }}"><span class="badge {{ p.status.1 }}">{{ p.status.0 }}</span></td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{% url 'product_edit' p.pk %}">Edit</a>
+            <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal" data-url="{% url 'product_delete' p.pk %}" data-product="{{ p.name }}">Delete</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div id="empty" class="text-center py-4 d-none">No products match. <button class="btn btn-link" id="clear">Clear filters</button></div>
+</div>
+
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-label="Delete product">
+  <div class="modal-dialog"><form class="modal-content" method="post">{% csrf_token %}
+    <div class="modal-body">Delete <strong></strong>? This cannot be undone.</div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger">Delete product</button></div>
+  </form></div>
+</div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3"><div class="toast" id="toast" role="status"><div class="toast-body"></div></div></div>
+
+<div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-fullscreen-sm-down">
+    <form class="modal-content needs-validation" method="post" action="{% url 'product_list' %}" novalidate>
+      {% csrf_token %}
+      <div class="modal-header"><h2 class="modal-title h5" id="addTitle">Add new product</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">{% include "inventory/fields.html" %}</div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-success">Save Product</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<style>
+.stat{text-align:left}.stat.active{background:var(--bs-primary-bg-subtle)}
+.sort{border:0;background:none;font-weight:600;padding:0;color:inherit}
+th[aria-sort=ascending] .sort::after{content:" ▲"}th[aria-sort=descending] .sort::after{content:" ▼"}
+.num{min-width:3ch}
+</style>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const rows = $$('#rows tr'), search = $('#search'), category = $('#category');
+let status = '';
+function filter() {
+  const q = search.value.trim().toLowerCase();
+  let shown = 0;
+  rows.forEach(r => {
+    const ok = r.dataset.name.toLowerCase().includes(q)
+      && (!category.value || r.dataset.category === category.value)
+      && (!status || r.dataset.status === status);
+    r.classList.toggle('d-none', !ok);
+    shown += ok;
+  });
+  $('#resultCount').textContent = `Showing ${shown} of ${rows.length} products`;
+  $('#empty').classList.toggle('d-none', shown > 0);
+  $('#lowCount').textContent = rows.filter(r => r.dataset.status === 'Low Stock').length;
+  $('#outCount').textContent = rows.filter(r => r.dataset.status === 'Out of Stock').length;
+}
+function setStatus(value) {
+  status = value;
+  $$('.stat').forEach(b => {
+    b.classList.toggle('active', b.dataset.status === value);
+    b.setAttribute('aria-pressed', b.dataset.status === value);
+  });
+  filter();
+}
+search.addEventListener('input', filter);
+category.addEventListener('change', filter);
+$$('.stat').forEach(b => b.onclick = () => setStatus(b.dataset.status));
+$('#clear').onclick = () => { search.value = category.value = ''; setStatus(''); };
+const top_ = $('nav input[name=q]');
+top_.addEventListener('input', () => { search.value = top_.value; filter(); });
+top_.form.addEventListener('submit', e => e.preventDefault());
+
+$$('.sort').forEach(btn => btn.onclick = () => {
+  const th = btn.closest('th'), i = th.cellIndex;
+  const dir = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+  $$('th').forEach(h => h.removeAttribute('aria-sort'));
+  th.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
+  rows.sort((a, b) => dir * a.cells[i].dataset.v.localeCompare(b.cells[i].dataset.v, undefined, {numeric: true}))
+      .forEach(r => $('#rows').append(r));
+});
+
+function notify(text) {
+  $('#toast .toast-body').textContent = text;
+  bootstrap.Toast.getOrCreateInstance('#toast').show();
+}
+$$('.step').forEach(btn => btn.onclick = async () => {
+  btn.disabled = true;
+  try {
+    const res = await fetch(btn.dataset.url, {method: 'POST',
+      headers: {'X-CSRFToken': $('[name=csrfmiddlewaretoken]').value},
+      body: new URLSearchParams({delta: btn.dataset.delta})});
+    if (!res.ok) throw new Error();
+    const d = await res.json(), r = btn.closest('tr');
+    r.querySelector('.num').textContent = r.querySelector('.qty').dataset.v = d.quantity;
+    const badge = r.querySelector('.badge');
+    badge.textContent = r.dataset.status = badge.parentElement.dataset.v = d.label;
+    badge.className = 'badge ' + d.css;
+    filter();
+    notify(`${r.dataset.name}: ${d.quantity} in stock`);
+  } catch { notify('Stock not updated. Refresh the page and try again.'); }
+  btn.disabled = false;
+});
+$('#deleteModal').addEventListener('show.bs.modal', e => {
+  $('#deleteModal form').action = e.relatedTarget.dataset.url;
+  $('#deleteModal strong').textContent = e.relatedTarget.dataset.product;
+});
+filter();
+</script>
+{% if form.errors %}<script>new bootstrap.Modal('#addModal').show();</script>{% endif %}
+{% endblock %}
